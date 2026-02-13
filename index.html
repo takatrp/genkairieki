@@ -1,0 +1,487 @@
+<!doctype html>
+<!-- 限界利益率 学習ツール r1 (single file)
+  - モバイルファースト
+  - 入力は「会社全体（率）」と「単価×数量（単位）」を切替
+  - localStorageで入力保持
+  - 印刷（学習メモ用）対応
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>限界利益率 学習ツール（r1）</title>
+
+<!-- GA4 を入れるならここ（必要ならID差し替え）
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-XXXXXXXXXX');
+</script>
+-->
+
+<style>
+  :root{
+    --bg:#eef5f9; --card:#fff; --ink:#0f172a; --muted:#64748b;
+    --accent:#2084A8; --accent2:#166b8a; --ring:rgba(32,132,168,.18);
+    --good:#059669; --warn:#b45309; --bad:#b91c1c;
+    --radius:16px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans JP",sans-serif;}
+  .wrap{max-width:980px;margin:0 auto;padding:14px 12px 28px;}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:6px 2px 12px;}
+  h1{font-size:18px;margin:0;line-height:1.25}
+  .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .btn{
+    appearance:none;border:1px solid rgba(15,23,42,.12);
+    background:var(--card);color:var(--ink);
+    padding:10px 12px;border-radius:12px;
+    font-weight:700;cursor:pointer;
+    box-shadow:0 1px 0 rgba(15,23,42,.04);
+  }
+  .btn.primary{background:var(--accent);border-color:transparent;color:white}
+  .btn:active{transform:translateY(1px)}
+  .grid{display:grid;gap:10px}
+  @media(min-width:860px){ .grid{grid-template-columns: 1.1fr .9fr} }
+  .card{
+    background:var(--card);border:1px solid rgba(15,23,42,.08);
+    border-radius:var(--radius);padding:12px;
+    box-shadow:0 8px 20px rgba(2,8,23,.06);
+  }
+  .section-title{font-size:13px;font-weight:900;margin:0 0 8px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .seg{
+    display:flex;background:#f1f5f9;border:1px solid rgba(15,23,42,.10);
+    border-radius:14px; padding:4px; gap:4px;
+  }
+  .seg button{
+    border:0;background:transparent;padding:8px 10px;border-radius:10px;
+    font-weight:800;color:var(--muted);cursor:pointer;
+  }
+  .seg button.active{background:var(--card);color:var(--ink);box-shadow:0 1px 0 rgba(15,23,42,.05)}
+  label{font-size:12px;color:var(--muted);display:block;margin:8px 0 4px}
+  input{
+    width:100%;padding:12px 12px;border-radius:12px;
+    border:1px solid rgba(15,23,42,.14);background:white;
+    outline:none;
+  }
+  input:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--ring)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{
+    border:1px solid rgba(15,23,42,.12);background:#f8fafc;color:var(--ink);
+    padding:7px 10px;border-radius:999px;font-weight:800;font-size:12px;cursor:pointer;
+  }
+  .chip:hover{border-color:rgba(32,132,168,.35)}
+  .hint{font-size:12px;color:var(--muted);line-height:1.55;margin:8px 0 0}
+  .kpi{
+    display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px
+  }
+  .kpi .box{
+    border:1px solid rgba(15,23,42,.10);
+    border-radius:14px;padding:10px;background:#fbfdff;
+  }
+  .kpi .name{font-size:12px;color:var(--muted);font-weight:800}
+  .kpi .val{font-size:18px;font-weight:1000;margin-top:4px}
+  .kpi .note{font-size:11px;color:var(--muted);margin-top:2px}
+  .bar{
+    height:12px;background:#e2e8f0;border-radius:999px;overflow:hidden;border:1px solid rgba(15,23,42,.08)
+  }
+  .bar > div{height:100%;background:var(--accent);width:0%}
+  .callout{
+    border-left:4px solid var(--accent);
+    background:#f0fbff;border-radius:12px;padding:10px 10px;margin-top:10px
+  }
+  .small{font-size:12px;color:var(--muted);line-height:1.6}
+  .warn{color:var(--b45309)}
+  .footer{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+  @media print{
+    .btn,.seg,.chips,.footer{display:none !important}
+    body{background:white}
+    .card{box-shadow:none}
+  }
+</style>
+</head>
+
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>限界利益率 学習ツール（r1）</h1>
+      <div class="sub">レバーを動かして「損益分岐点・利益・売上換算」を体感する</div>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnPrint">印刷</button>
+      <button class="btn" id="btnReset">リセット</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <!-- inputs -->
+    <div class="card">
+      <div class="row" style="justify-content:space-between; gap:10px">
+        <div class="section-title">入力</div>
+        <div class="seg" role="tablist" aria-label="mode">
+          <button id="tabRate" class="active" type="button">会社全体（率）</button>
+          <button id="tabUnit" type="button">単価×数量（単位）</button>
+        </div>
+      </div>
+
+      <!-- MODE: RATE -->
+      <div id="modeRate">
+        <label>売上高（円）</label>
+        <input id="sales" inputmode="numeric" placeholder="例）1200000" />
+
+        <label>変動費率（%）</label>
+        <input id="vcr" inputmode="decimal" placeholder="例）65" />
+        <div class="chips" id="chipsVcr"></div>
+        <div class="hint">変動費率 = 変動費 ÷ 売上。限界利益率 = 100% − 変動費率。</div>
+
+        <label>固定費（円）</label>
+        <input id="fixed" inputmode="numeric" placeholder="例）600000" />
+
+        <label>目標利益（円・任意）</label>
+        <input id="target" inputmode="numeric" placeholder="例）100000（空欄可）" />
+      </div>
+
+      <!-- MODE: UNIT -->
+      <div id="modeUnit" style="display:none">
+        <label>単価（円/個）</label>
+        <input id="price" inputmode="decimal" placeholder="例）1000" />
+
+        <label>変動費（円/個）</label>
+        <input id="vcu" inputmode="decimal" placeholder="例）650" />
+
+        <label>販売数量（個）</label>
+        <input id="qty" inputmode="numeric" placeholder="例）1200" />
+
+        <label>固定費（円）</label>
+        <input id="fixed2" inputmode="numeric" placeholder="例）600000" />
+
+        <label>目標利益（円・任意）</label>
+        <input id="target2" inputmode="numeric" placeholder="例）100000（空欄可）" />
+      </div>
+
+      <div class="callout small">
+        <b>注意（誤学習防止）</b><br>
+        このツールは「売上（数量）が増えても、単価・変動費率・固定費が一定」という線形モデルです。<br>
+        現実は、値引き・歩留まり・外注比率・決済手数料・送料などで限界利益率が動くことがあります（=判断がズレる原因）。
+      </div>
+    </div>
+
+    <!-- outputs -->
+    <div class="card">
+      <div class="section-title">結果（体感ポイント）</div>
+
+      <div class="kpi">
+        <div class="box">
+          <div class="name">限界利益率</div>
+          <div class="val" id="cmrText">—</div>
+          <div class="note">売上のうち固定費回収＋利益に回る割合</div>
+        </div>
+        <div class="box">
+          <div class="name">限界利益</div>
+          <div class="val" id="cmText">—</div>
+          <div class="note">売上 − 変動費</div>
+        </div>
+        <div class="box">
+          <div class="name">損益分岐点（売上高）</div>
+          <div class="val" id="bepSalesText">—</div>
+          <div class="note">固定費 ÷ 限界利益率</div>
+        </div>
+        <div class="box">
+          <div class="name">現在利益</div>
+          <div class="val" id="profitText">—</div>
+          <div class="note">限界利益 − 固定費</div>
+        </div>
+      </div>
+
+      <div class="callout">
+        <div style="font-weight:1000; margin-bottom:6px">「売上換算」の感覚を作る</div>
+        <div class="small">
+          固定費（または追加支出）を回収するのに必要な売上は、<b>支出 ÷ 限界利益率</b> で一発で出ます。<br>
+          <span id="salesEqText">—</span>
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <div class="small" style="font-weight:900; margin-bottom:6px">損益分岐点までの距離</div>
+        <div class="bar"><div id="barFill"></div></div>
+        <div class="small" id="barNote" style="margin-top:6px">—</div>
+      </div>
+
+      <div class="callout small" style="margin-top:10px">
+        <b>目標利益がある場合</b><br>
+        目標利益達成売上高 =（固定費＋目標利益）÷限界利益率。<br>
+        <span id="targetSalesText">—</span>
+      </div>
+
+      <div class="footer">
+        <button class="btn primary" id="btnExample">サンプル入力</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- mini quiz -->
+  <div class="card" style="margin-top:10px">
+    <div class="section-title">ミニクイズ（3問だけ）</div>
+    <div class="small">答えを選ぶと、その場で解説が出ます（学習はこれで十分回ります）。</div>
+    <div style="margin-top:8px" class="row">
+      <button class="btn" data-q="1">Q1</button>
+      <button class="btn" data-q="2">Q2</button>
+      <button class="btn" data-q="3">Q3</button>
+    </div>
+    <div id="quizArea" class="callout small" style="display:none"></div>
+  </div>
+
+  <div class="small" style="margin-top:10px; text-align:center; color:var(--muted)">
+    r1 / localStorage保存あり
+  </div>
+</div>
+
+<script>
+(() => {
+  const KEY = "cmrLearn_r1";
+
+  // ---------- helpers ----------
+  const yen = (n) => {
+    if (!isFinite(n)) return "—";
+    const sign = n < 0 ? "-" : "";
+    n = Math.abs(n);
+    return sign + Math.round(n).toLocaleString("ja-JP") + "円";
+  };
+  const pct = (x) => isFinite(x) ? (x*100).toFixed(1) + "%" : "—";
+
+  // normalize: allow "52.", "52,", "52・" etc.
+  const normNum = (s) => {
+    if (s == null) return NaN;
+    s = String(s).trim();
+    if (!s) return NaN;
+    s = s.replace(/[，、・]/g, ".").replace(/[^0-9.\-]/g, "");
+    // keep only first dot
+    const parts = s.split(".");
+    if (parts.length > 2) s = parts[0] + "." + parts.slice(1).join("");
+    return Number(s);
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- mode tabs ----------
+  const tabRate = $("tabRate"), tabUnit = $("tabUnit");
+  const modeRate = $("modeRate"), modeUnit = $("modeUnit");
+
+  const setMode = (m) => {
+    const isRate = (m === "rate");
+    tabRate.classList.toggle("active", isRate);
+    tabUnit.classList.toggle("active", !isRate);
+    modeRate.style.display = isRate ? "" : "none";
+    modeUnit.style.display = isRate ? "none" : "";
+    state.mode = m;
+    save();
+    recalc();
+  };
+
+  tabRate.addEventListener("click", () => setMode("rate"));
+  tabUnit.addEventListener("click", () => setMode("unit"));
+
+  // ---------- chips ----------
+  const chipsVcr = $("chipsVcr");
+  const vcrPreset = [20,30,40,50,60,65,70,80];
+  vcrPreset.forEach(v => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.textContent = `${v}%`;
+    b.addEventListener("click", () => {
+      $("vcr").value = String(v);
+      state.vcr = String(v);
+      save();
+      recalc();
+    });
+    chipsVcr.appendChild(b);
+  });
+
+  // ---------- state ----------
+  const state = {
+    mode: "rate",
+    sales: "1200000",
+    vcr: "65",
+    fixed: "600000",
+    target: "100000",
+    price: "1000",
+    vcu: "650",
+    qty: "1200",
+    fixed2: "600000",
+    target2: "100000"
+  };
+
+  const load = () => {
+    try{
+      const raw = localStorage.getItem(KEY);
+      if(!raw) return;
+      const obj = JSON.parse(raw);
+      Object.assign(state, obj || {});
+    }catch(e){}
+  };
+  const save = () => {
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+  };
+
+  // ---------- bind inputs ----------
+  const bind = (id, key) => {
+    $(id).addEventListener("input", () => {
+      state[key] = $(id).value;
+      save();
+      recalc();
+    });
+  };
+
+  ["sales","vcr","fixed","target","price","vcu","qty","fixed2","target2"].forEach(id => {
+    const key = id;
+    bind(id, key);
+  });
+
+  // ---------- compute ----------
+  function recalc(){
+    let cmr, cm, profit, bepSales, curSales, salesEq, tgtSales;
+
+    if(state.mode === "rate"){
+      const sales = normNum(state.sales);
+      const vcr = normNum(state.vcr) / 100;
+      const fixed = normNum(state.fixed);
+      const target = normNum(state.target);
+
+      curSales = sales;
+      cmr = isFinite(vcr) ? (1 - vcr) : NaN;
+      const vc = isFinite(sales) && isFinite(vcr) ? sales * vcr : NaN;
+      cm = isFinite(sales) && isFinite(vc) ? (sales - vc) : NaN;
+      profit = isFinite(cm) && isFinite(fixed) ? (cm - fixed) : NaN;
+
+      bepSales = (isFinite(fixed) && isFinite(cmr) && cmr > 0) ? (fixed / cmr) : NaN;
+      salesEq = (isFinite(fixed) && isFinite(cmr) && cmr > 0) ? (fixed / cmr) : NaN;
+
+      tgtSales = (isFinite(fixed) && isFinite(cmr) && cmr > 0 && isFinite(target) && target !== 0)
+        ? ((fixed + target) / cmr)
+        : (isFinite(fixed) && isFinite(cmr) && cmr > 0 && isFinite(target) && target === 0)
+          ? (fixed / cmr) : NaN;
+
+    }else{
+      const price = normNum(state.price);
+      const vcu = normNum(state.vcu);
+      const qty = normNum(state.qty);
+      const fixed = normNum(state.fixed2);
+      const target = normNum(state.target2);
+
+      curSales = (isFinite(price) && isFinite(qty)) ? (price * qty) : NaN;
+      cmr = (isFinite(price) && isFinite(vcu) && price > 0) ? ((price - vcu) / price) : NaN;
+      cm = (isFinite(price) && isFinite(vcu) && isFinite(qty)) ? ((price - vcu) * qty) : NaN;
+      profit = (isFinite(cm) && isFinite(fixed)) ? (cm - fixed) : NaN;
+      bepSales = (isFinite(fixed) && isFinite(cmr) && cmr > 0) ? (fixed / cmr) : NaN;
+      salesEq = (isFinite(fixed) && isFinite(cmr) && cmr > 0) ? (fixed / cmr) : NaN;
+
+      tgtSales = (isFinite(fixed) && isFinite(cmr) && cmr > 0 && isFinite(target) && target !== 0)
+        ? ((fixed + target) / cmr)
+        : (isFinite(fixed) && isFinite(cmr) && cmr > 0 && isFinite(target) && target === 0)
+          ? (fixed / cmr) : NaN;
+    }
+
+    $("cmrText").textContent = pct(cmr);
+    $("cmText").textContent = yen(cm);
+    $("bepSalesText").textContent = yen(bepSales);
+    $("profitText").textContent = yen(profit);
+
+    if(isFinite(cmr) && cmr > 0 && isFinite(salesEq)){
+      $("salesEqText").innerHTML =
+        `固定費 <b>${yen(normNum(state.mode==="rate"?state.fixed:state.fixed2))}</b> を回収するには、売上が <b>${yen(salesEq)}</b> 必要（= 固定費 ÷ 限界利益率）。`;
+    }else{
+      $("salesEqText").textContent = "限界利益率が0%以下、または入力不足です。";
+    }
+
+    // progress bar to BEP
+    const fill = $("barFill");
+    const note = $("barNote");
+    if(isFinite(curSales) && isFinite(bepSales) && bepSales > 0){
+      const r = Math.max(0, Math.min(1, curSales / bepSales));
+      fill.style.width = (r*100).toFixed(1) + "%";
+      if(curSales >= bepSales){
+        note.innerHTML = `損益分岐点を <b style="color:var(--good)">超えています</b>（現在売上 ${yen(curSales)}）`;
+      }else{
+        note.innerHTML = `あと <b style="color:var(--warn)">${yen(bepSales - curSales)}</b> の売上で損益分岐点（現在売上 ${yen(curSales)}）`;
+      }
+    }else{
+      fill.style.width = "0%";
+      note.textContent = "売上と損益分岐点が入ると表示します。";
+    }
+
+    if(isFinite(tgtSales)){
+      $("targetSalesText").innerHTML = `目標利益を達成する売上高：<b>${yen(tgtSales)}</b>`;
+    }else{
+      $("targetSalesText").textContent = "目標利益が未入力（または0）なら、損益分岐点と同じ意味になります。";
+    }
+  }
+
+  // ---------- actions ----------
+  $("btnReset").addEventListener("click", () => {
+    if(!confirm("入力をリセットします。よろしいですか？")) return;
+    localStorage.removeItem(KEY);
+    location.reload();
+  });
+
+  $("btnPrint").addEventListener("click", () => window.print());
+
+  $("btnExample").addEventListener("click", () => {
+    // sample that shows clear difference
+    if(state.mode === "rate"){
+      $("sales").value = "1200000";
+      $("vcr").value = "65";
+      $("fixed").value = "600000";
+      $("target").value = "100000";
+      state.sales="1200000"; state.vcr="65"; state.fixed="600000"; state.target="100000";
+    }else{
+      $("price").value = "1000";
+      $("vcu").value = "650";
+      $("qty").value = "1200";
+      $("fixed2").value = "600000";
+      $("target2").value = "100000";
+      state.price="1000"; state.vcu="650"; state.qty="1200"; state.fixed2="600000"; state.target2="100000";
+    }
+    save(); recalc();
+  });
+
+  // ---------- quiz ----------
+  const quizArea = $("quizArea");
+  const showQuiz = (n) => {
+    quizArea.style.display = "";
+    if(n === "1"){
+      quizArea.innerHTML =
+`<b>Q1</b> 固定費が増えた。損益分岐点（必要売上）を下げるのに効くのは？<br><br>
+A: 価格を上げて限界利益率を上げる / B: 変動費を下げて限界利益率を上げる / C: どちらも同じ方向に効く<br><br>
+<b>答え：</b>C（どちらも限界利益率を上げる＝分母が大きくなるので、固定費÷限界利益率の必要売上が下がる）`;
+    }else if(n === "2"){
+      quizArea.innerHTML =
+`<b>Q2</b> 限界利益率30%、固定費30万円。損益分岐点売上高は？<br><br>
+A: 60万円 / B: 100万円 / C: 300万円<br><br>
+<b>答え：</b>B（30万円 ÷ 0.3 = 100万円）`;
+    }else{
+      quizArea.innerHTML =
+`<b>Q3</b> 限界利益率25%の会社で、追加支出10万円。売上換算だといくら？<br><br>
+A: 25万円 / B: 40万円 / C: 10万円<br><br>
+<b>答え：</b>B（10万円 ÷ 0.25 = 40万円。「支出は売上で回収する」を体感）`;
+    }
+  };
+
+  document.querySelectorAll("[data-q]").forEach(b => {
+    b.addEventListener("click", () => showQuiz(b.getAttribute("data-q")));
+  });
+
+  // ---------- init ----------
+  load();
+  // write state into inputs
+  const ids = ["sales","vcr","fixed","target","price","vcu","qty","fixed2","target2"];
+  ids.forEach(id => { if($(id)) $(id).value = state[id] ?? ""; });
+  setMode(state.mode || "rate");
+})();
+</script>
+</body>
+</html>
